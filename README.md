@@ -42,6 +42,10 @@ The app supports:
 - PASS/BLOCK and warning classification.
 - Downloadable JSON and CSV assessment evidence.
 
+## Deploy the public demo
+
+See [Streamlit Community Cloud deployment and verification steps](docs/streamlit-deployment.md). Deployment requires the repository owner to authorize the app in their Streamlit account.
+
 ## Real example output
 
 ```
@@ -84,7 +88,7 @@ The Streamlit UI is a presentation layer over the existing deterministic rules e
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the regression suite and Python compilation on pushes and pull requests to `main`.
+GitHub Actions runs the regression suite, dependency smoke test and Python compilation on pushes and pull requests to `main`.
 
 ## Where this fits
 
