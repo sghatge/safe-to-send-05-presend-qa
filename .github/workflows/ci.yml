@@ -14,7 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install application dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
       - name: Run deterministic QA regression tests
         run: python -m unittest discover -s tests -v
+      - name: Smoke-test application dependencies
+        run: python -c "import pandas, streamlit; print('Streamlit and pandas imports passed')"
       - name: Compile application modules
         run: python -m py_compile presend_qa.py streamlit_app.py
