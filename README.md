@@ -22,11 +22,25 @@
 
 Four markets, four classic mistakes. Slovenia goes out with no unsubscribe link. Austria has no proof sign-off. Greece shows prices in English format and sends at 23:30. Hungary forgot the marketing-consent filter. In real operations, a customer, a complaint or a regulator usually finds these first.
 
-## Run it
+## Run the deterministic CLI
 
 ```bash
 python presend_qa.py examples/deliveries.json
 ```
+
+## Run the interactive Streamlit showcase
+
+```bash
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+The app supports:
+- Synthetic multi-market assessment pack.
+- Single-scenario inspection.
+- Custom synthetic test scenario.
+- PASS/BLOCK and warning classification.
+- Downloadable JSON and CSV assessment evidence.
 
 ## Real example output
 
@@ -56,12 +70,27 @@ Exit code is 1 when anything blocks, so it drops into CI or a scheduled job.
 
 Adapt `MARKET_RULES` for your own send windows and formats.
 
+## Architecture and governance
+
+- [Architecture and decision semantics](docs/architecture.md)
+- [Leadership brief and proposed pilot gates](docs/leadership-brief.md)
+- [LinkedIn launch draft](docs/linkedin-launch-post.md)
+
+The Streamlit UI is a presentation layer over the existing deterministic rules engine. A PASS means only that configured blocking checks passed. **It is not send authorization.** Human review, approved SOPs, local-market controls and authorized change governance remain mandatory.
+
+## Automated regression tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+GitHub Actions runs the regression suite and Python compilation on pushes and pull requests to `main`.
+
 ## Where this fits
 
 The same checks run inside [ACC Agent Gate](https://github.com/sghatge/acc-agent-gate) before any agent-initiated send.
 
 Independent project, not affiliated with Adobe. Synthetic data only. MIT · [Sangram Ghatge](https://www.linkedin.com/in/sangram-g-2369705b) · #SafeToSend
-
 
 ---
 
