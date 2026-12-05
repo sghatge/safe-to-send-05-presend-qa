@@ -1,39 +1,40 @@
-"""Nine pre-send QA checks that run every time, for humans and agents alike.
+"""Nine deterministic pre-send QA checks for humans and agents.
 
-Each check is deterministic and maps to a delivery best practice in Adobe Campaign's
-own guidance (proofs, opt-out link, subject length, seeds, typologies). No AI involved.
-Standard library only. Synthetic deliveries only.
+Synthetic/test metadata only. This module has no CRM integration or activation capability.
+The rule set remains the source of truth; UI layers must not duplicate decision logic.
 """
 import json
 import re
 import sys
+from datetime import datetime
 
 ENGLISH_PRICE = re.compile(r"€\s?\d{1,3}(,\d{3})*\.\d{2}")
 LOCAL_PRICE = re.compile(r"\d{1,3}(\.\d{3})*,\d{2}\s?€")
 MARKET_RULES = {
-    # local quiet hours (send window) and whether English price formatting is acceptable
     "default": {"window": ("08:00", "21:00"), "english_price_ok": False},
     "IE": {"window": ("08:00", "21:00"), "english_price_ok": True},
 }
 
 
 def rules_for(market):
-    return MARKET_RULES.get(market, MARKET_RULES["default"])
+    return MARKET_RULES.get(str(market).upper(), MARKET_RULES["default"])
 
 
 def check_unsubscribe(d):
-    ok = bool(re.search(r'href="[^"]*unsubscribe[^"]*"', d["html"], re.I))
+    html = str(d.get("html", ""))
+    ok = bool(re.search(r'href\s*=\s*["\'][^"\']*unsubscribe[^"\']*["\']', html, re.I))
     return ok, "unsubscribe link present" if ok else "no unsubscribe link"
 
 
 def check_legal_footer(d):
-    ok = 'id="legal-footer"' in d["html"]
+    html = str(d.get("html", ""))
+    ok = bool(re.search(r'id\s*=\s*["\']legal-footer["\']', html, re.I))
     return ok, "legal footer present" if ok else "no market legal footer"
 
 
 def check_price_locale(d):
-    r = rules_for(d["market"])
-    if ENGLISH_PRICE.search(d["html"]) and not r["english_price_ok"]:
+    r = rules_for(d.get("market", ""))
+    if ENGLISH_PRICE.search(str(d.get("html", ""))) and not r["english_price_ok"]:
         return False, "English price format in a local-format market"
     return True, "price format matches market"
 
@@ -49,10 +50,18 @@ def check_proof(d):
 
 
 def check_quiet_hours(d):
-    start, end = rules_for(d["market"])["window"]
-    t = d["send_local_time"]
-    ok = start <= t <= end
-    return ok, f"sends at {t} local" if ok else f"{t} local is outside {start}-{end}"
+    start, end = rules_for(d.get("market", ""))["window"]
+    raw_time = str(d.get("send_local_time", ""))
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", raw_time):
+        return False, f"invalid local send time '{raw_time}'; expected HH:MM"
+    try:
+        send_time = datetime.strptime(raw_time, "%H:%M").time()
+        start_time = datetime.strptime(start, "%H:%M").time()
+        end_time = datetime.strptime(end, "%H:%M").time()
+    except ValueError:
+        return False, f"invalid local send time '{raw_time}'; expected HH:MM"
+    ok = start_time <= send_time <= end_time
+    return ok, f"sends at {raw_time} local" if ok else f"{raw_time} local is outside {start}-{end}"
 
 
 def check_typology(d):
@@ -66,37 +75,54 @@ def check_seeds(d):
 
 
 def check_subject(d):
-    n = len(d["subject"])
+    subject = str(d.get("subject", ""))
+    n = len(subject)
     return n <= 50, f"subject {n} chars" + ("" if n <= 50 else " (over 50: warning)")
 
 
-CHECKS = [("unsubscribe", check_unsubscribe, "error"), ("legal_footer", check_legal_footer, "error"),
-          ("price_locale", check_price_locale, "error"), ("consent", check_consent, "error"),
-          ("proof", check_proof, "error"), ("quiet_hours", check_quiet_hours, "error"),
-          ("typology", check_typology, "error"), ("seeds", check_seeds, "error"),
-          ("subject_length", check_subject, "warning")]
+CHECKS = [
+    ("unsubscribe", check_unsubscribe, "error"),
+    ("legal_footer", check_legal_footer, "error"),
+    ("price_locale", check_price_locale, "error"),
+    ("consent", check_consent, "error"),
+    ("proof", check_proof, "error"),
+    ("quiet_hours", check_quiet_hours, "error"),
+    ("typology", check_typology, "error"),
+    ("seeds", check_seeds, "error"),
+    ("subject_length", check_subject, "warning"),
+]
 
 
 def run(delivery):
     results = []
     for name, fn, level in CHECKS:
-        ok, msg = fn(delivery)
+        try:
+            ok, msg = fn(delivery)
+        except (KeyError, TypeError, AttributeError) as exc:
+            ok, msg = False, f"invalid or missing input: {type(exc).__name__}"
         results.append({"check": name, "ok": ok, "level": level, "message": msg})
     blocking = [r for r in results if not r["ok"] and r["level"] == "error"]
-    return {"delivery": delivery["id"], "market": delivery["market"],
-            "verdict": "BLOCK" if blocking else "PASS", "results": results}
+    return {
+        "delivery": delivery.get("id", "UNNAMED"),
+        "market": delivery.get("market", "UNKNOWN"),
+        "verdict": "BLOCK" if blocking else "PASS",
+        "results": results,
+    }
 
 
 def main(path):
     with open(path, encoding="utf-8") as fh:
         deliveries = json.load(fh)
     exit_code = 0
-    for d in deliveries:
-        r = run(d)
-        fails = [x["message"] for x in r["results"] if not x["ok"]]
-        print(f"{r['market']}  {r['delivery']:<10} {r['verdict']:<5} " + ("; ".join(fails) or "all 9 checks passed"))
-        exit_code |= r["verdict"] == "BLOCK"
-    return exit_code
+    for delivery in deliveries:
+        result = run(delivery)
+        fails = [item["message"] for item in result["results"] if not item["ok"]]
+        print(
+            f"{result['market']}  {result['delivery']:<10} {result['verdict']:<5} "
+            + ("; ".join(fails) or "all 9 checks passed")
+        )
+        exit_code |= result["verdict"] == "BLOCK"
+    return int(exit_code)
 
 
 if __name__ == "__main__":

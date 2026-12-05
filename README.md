@@ -77,6 +77,7 @@ Adapt `MARKET_RULES` for your own send windows and formats.
 ## Architecture and governance
 
 - [Architecture and decision semantics](docs/architecture.md)
+- [Runtime applicability and performance plan](docs/runtime-decision-and-performance-plan.md)
 - [Leadership brief and proposed pilot gates](docs/leadership-brief.md)
 - [LinkedIn launch draft](docs/linkedin-launch-post.md)
 
