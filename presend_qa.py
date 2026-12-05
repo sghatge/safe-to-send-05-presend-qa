@@ -52,6 +52,8 @@ def check_proof(d):
 def check_quiet_hours(d):
     start, end = rules_for(d.get("market", ""))["window"]
     raw_time = str(d.get("send_local_time", ""))
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", raw_time):
+        return False, f"invalid local send time '{raw_time}'; expected HH:MM"
     try:
         send_time = datetime.strptime(raw_time, "%H:%M").time()
         start_time = datetime.strptime(start, "%H:%M").time()
