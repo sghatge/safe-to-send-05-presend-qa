@@ -8,10 +8,9 @@ import re
 import sys
 from datetime import datetime
 
-ENGLISH_PRICE = re.compile(r"€\\s?\\d{1,3}(,\\d{3})*\\.\\d{2}")
-LOCAL_PRICE = re.compile(r"\\d{1,3}(\\.\\d{3})*,\\d{2}\\s?€")
+ENGLISH_PRICE = re.compile(r"€\s?\d{1,3}(,\d{3})*\.\d{2}")
+LOCAL_PRICE = re.compile(r"\d{1,3}(\.\d{3})*,\d{2}\s?€")
 MARKET_RULES = {
-    # Local quiet hours (send window) and whether English price formatting is acceptable.
     "default": {"window": ("08:00", "21:00"), "english_price_ok": False},
     "IE": {"window": ("08:00", "21:00"), "english_price_ok": True},
 }
@@ -23,13 +22,13 @@ def rules_for(market):
 
 def check_unsubscribe(d):
     html = str(d.get("html", ""))
-    ok = bool(re.search(r'href\\s*=\\s*["\'][^"\']*unsubscribe[^"\']*["\']', html, re.I))
+    ok = bool(re.search(r'href\s*=\s*["\'][^"\']*unsubscribe[^"\']*["\']', html, re.I))
     return ok, "unsubscribe link present" if ok else "no unsubscribe link"
 
 
 def check_legal_footer(d):
     html = str(d.get("html", ""))
-    ok = bool(re.search(r'id\\s*=\\s*["\']legal-footer["\']', html, re.I))
+    ok = bool(re.search(r'id\s*=\s*["\']legal-footer["\']', html, re.I))
     return ok, "legal footer present" if ok else "no market legal footer"
 
 
@@ -51,10 +50,9 @@ def check_proof(d):
 
 
 def check_quiet_hours(d):
-    start, end = rules_for(d.get("market", "") )["window"]
+    start, end = rules_for(d.get("market", ""))["window"]
     raw_time = str(d.get("send_local_time", ""))
     try:
-        # Strict HH:MM parsing prevents malformed values from passing via string comparison.
         send_time = datetime.strptime(raw_time, "%H:%M").time()
         start_time = datetime.strptime(start, "%H:%M").time()
         end_time = datetime.strptime(end, "%H:%M").time()
@@ -99,7 +97,6 @@ def run(delivery):
         try:
             ok, msg = fn(delivery)
         except (KeyError, TypeError, AttributeError) as exc:
-            # Missing/malformed required input must fail closed, never produce a PASS.
             ok, msg = False, f"invalid or missing input: {type(exc).__name__}"
         results.append({"check": name, "ok": ok, "level": level, "message": msg})
     blocking = [r for r in results if not r["ok"] and r["level"] == "error"]
